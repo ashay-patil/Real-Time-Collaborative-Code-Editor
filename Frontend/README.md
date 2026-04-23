@@ -321,8 +321,8 @@ User → emit → Server → broadcast → Other users → on → UI update
 ---
 ---
 
-
 # provider.awareness
+
 ---
 
 ## 1. First, what problem does “awareness” solve?
@@ -375,7 +375,7 @@ This is:
 
 When you create:
 
-```js id="j3u9qx"
+```js
 const provider = new SocketIOProvider(...)
 ```
 
@@ -399,21 +399,17 @@ It is responsible for:
 
 You wrote:
 
-```js id="bdp2xk"
+```js
 provider.awareness.setLocalStateField("user", { username })
 ```
 
 Let us decode this line carefully.
-
----
 
 ### (a) `setLocalStateField`
 
 This means:
 
 > “Set a field in my personal awareness state”
-
----
 
 ### (b) `"user"`
 
@@ -426,8 +422,6 @@ You could also write:
 "color"
 "status"
 ```
-
----
 
 ### (c) `{ username }`
 
@@ -453,7 +447,7 @@ As soon as you call:
 provider.awareness.setLocalStateField(...)
 ```
 
-three things happen internally:
+four things happen internally:
 
 ---
 
@@ -462,8 +456,10 @@ three things happen internally:
 Your browser stores:
 
 ```js
-yourState = {
-  user: { username: "Ashay" }
+{
+  clientId_1: {
+    user: { username: "Ashay" }
+  }
 }
 ```
 
@@ -503,21 +499,120 @@ And update their awareness data.
 
 ---
 
-## 6. Getting all users’ awareness data
+## 6. How awareness is stored across users (VERY IMPORTANT)
 
-You wrote:
+Each user’s browser stores awareness of:
 
-```js id="dpkh2l"
-const states = Array.from(provider.awareness.getStates().values())
-```
+* itself ✅
+* all other connected users ✅
 
-Let us understand this deeply.
+So every client maintains a **local copy of everyone’s awareness state**.
 
 ---
 
+## 7. How this actually works step-by-step
+
+### 1. Each client has its own Awareness instance
+
+When you do:
+
+```js
+const provider = new SocketIOProvider(...)
+```
+
+Internally:
+
+```js
+provider.awareness
+```
+
+is created **on every client separately**.
+
+So:
+
+* Your browser → has its own awareness store
+* Other users → have their own awareness stores
+
+---
+
+### 2. You set your own state (local first)
+
+```js
+provider.awareness.setLocalStateField("user", { username: "Ashay" })
+```
+
+This ONLY updates your local memory first:
+
+```js
+{
+  clientId_1: {
+    user: { username: "Ashay" }
+  }
+}
+```
+
+---
+
+### 3. Provider syncs this automatically
+
+Now the important part:
+
+The provider automatically sends this state to others via WebSocket (Socket.IO).
+
+You do NOT write:
+
+```js
+socket.emit(...)
+```
+
+Yjs handles this internally.
+
+---
+
+### 4. Other clients receive it
+
+Other users’ browsers receive this update.
+
+Now THEIR awareness store becomes:
+
+```js
+{
+  clientId_1: { user: { username: "Ashay" } },   // YOU
+  clientId_2: { user: { username: "Rahul" } }    // THEMSELVES
+}
+```
+
+👉 **Key Idea:**
+
+> Every client maintains a Map of all clients’ states.
+
+---
+
+## 8. Internal structure of awareness (mental model)
+
+Each client stores something like:
+
+```js
+Map {
+  clientId_1 → state of user 1
+  clientId_2 → state of user 2
+  clientId_3 → state of user 3
+}
+```
+
+---
+
+## 9. Getting all users’ awareness data
+
+You wrote:
+
+```js
+const states = Array.from(provider.awareness.getStates().values())
+```
+
 ### What is `getStates()`?
 
-This returns a **Map** of all users’ awareness states.
+This returns a **Map of all users’ awareness states**.
 
 Conceptually:
 
@@ -527,6 +622,20 @@ Conceptually:
   client2: { user: { username: "B" } }
 }
 ```
+
+---
+
+### Important clarification
+
+When you call:
+
+```js
+provider.awareness.getStates()
+```
+
+👉 You are **NOT asking the server**.
+
+👉 You are just reading your **local cache of all users’ awareness data**.
 
 ---
 
@@ -551,7 +660,7 @@ So we convert it to:
 
 ---
 
-## 7. Filtering valid users
+## 10. Filtering valid users
 
 ```js id="o98ovm"
 states.filter(state => state.user && state.user.username)
@@ -561,7 +670,7 @@ This removes invalid entries.
 
 ---
 
-## 8. Extracting usernames
+## 11. Extracting usernames
 
 ```js id="o0l5c7"
 .map(state => state.user)
@@ -578,7 +687,7 @@ Final result:
 
 ---
 
-## 9. Listening for awareness changes
+## 12. Listening for awareness changes
 
 ```js id="n0q41f"
 provider.awareness.on("change", () => {
@@ -600,7 +709,7 @@ This event runs.
 
 ---
 
-## 10. Handling user leaving
+## 13. Handling user leaving
 
 You wrote:
 
@@ -618,7 +727,7 @@ So others will remove you from their list.
 
 ---
 
-## 11. Very important difference from Yjs document
+## 14. Very important difference from Yjs document
 
 Now understand the key distinction:
 
@@ -636,7 +745,7 @@ Now understand the key distinction:
 
 ---
 
-## 12. Manual Socket.IO version (to match your understanding)
+## 15. Manual Socket.IO version (to match your understanding)
 
 Let us rewrite awareness without Yjs.
 
@@ -684,7 +793,7 @@ Your code is doing the same thing, but automatically:
 
 ---
 
-## 13. Real-world analogy
+## 16. Real-world analogy
 
 Think of awareness like a classroom attendance board:
 
@@ -699,7 +808,7 @@ But this board:
 
 ---
 
-## 14. Final understanding
+## 17. Final understanding
 
 You should now clearly see:
 
